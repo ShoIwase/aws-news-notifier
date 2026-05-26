@@ -52,6 +52,14 @@ async function buildApp() {
     res.json(unique);
   });
 
+  app.post('/fetch', async (req, res) => {
+    const secret = req.headers['x-internal-secret'];
+    if (!process.env.INTERNAL_SECRET || secret !== process.env.INTERNAL_SECRET) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    res.json({ ok: true });
+  });
+
   return app;
 }
 
@@ -128,6 +136,37 @@ describe('API エンドポイント', () => {
 
       const { rows } = await pool.query('SELECT subscribed_services FROM device_tokens WHERE token = $1', [token]);
       expect(rows[0].subscribed_services).toEqual(['Lambda', 'EC2']);
+    });
+  });
+
+  describe('POST /fetch 認証', () => {
+    const originalSecret = process.env.INTERNAL_SECRET;
+
+    beforeEach(() => {
+      process.env.INTERNAL_SECRET = 'test-secret-123';
+    });
+
+    afterEach(() => {
+      process.env.INTERNAL_SECRET = originalSecret;
+    });
+
+    it('正しいsecretなら200を返す', async () => {
+      const res = await request(app)
+        .post('/fetch')
+        .set('x-internal-secret', 'test-secret-123');
+      expect(res.status).toBe(200);
+    });
+
+    it('secretなしは401を返す', async () => {
+      const res = await request(app).post('/fetch');
+      expect(res.status).toBe(401);
+    });
+
+    it('間違ったsecretは401を返す', async () => {
+      const res = await request(app)
+        .post('/fetch')
+        .set('x-internal-secret', 'wrong-secret');
+      expect(res.status).toBe(401);
     });
   });
 });

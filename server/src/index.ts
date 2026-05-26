@@ -46,8 +46,12 @@ app.get('/services', async (_req, res) => {
   res.json(unique);
 });
 
-// 手動トリガー（開発用）
-app.post('/fetch', async (_req, res) => {
+// 手動トリガー（内部専用）
+app.post('/fetch', async (req, res) => {
+  const secret = req.headers['x-internal-secret'];
+  if (!process.env.INTERNAL_SECRET || secret !== process.env.INTERNAL_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
   await fetchAndStoreAnnouncements();
   res.json({ ok: true });
 });

@@ -1,0 +1,172 @@
+# AWS新機能通知アプリ
+
+AWSの新機能アナウンスをプッシュ通知で受け取るスマートフォンアプリです。
+
+## 概要
+
+AWSの公式RSSフィードを定期的に監視し、新しいアナウンスが追加されたらスマートフォンに通知します。興味のあるサービス（Lambda、S3、Bedrockなど）だけを絞り込んで通知を受けることもできます。
+
+```
+AWS公式RSSフィード
+      ↓ 15分ごとに自動取得
+バックエンドサーバー（自宅サーバー）
+      ↓ 新着を検知したら
+スマートフォン（iOS / Android）
+```
+
+---
+
+## 構成
+
+```
+.
+├── app/       # スマートフォンアプリ（Expo / React Native）
+├── server/    # バックエンドサーバー（Node.js）
+└── docker-compose.yml
+```
+
+---
+
+## アプリ (app/)
+
+**技術:** Expo SDK 56 / React Native / TypeScript
+
+### 画面
+
+| 画面 | 内容 |
+|------|------|
+| フィード | AWS新機能の一覧。タップするとAWSの詳細ページをブラウザで開く |
+| 設定 | 通知を受け取りたいサービスをオン/オフで選択 |
+
+### セットアップ
+
+```bash
+cd app
+cp .env.example .env
+# .env の EXPO_PUBLIC_API_URL にサーバーのURLを設定
+
+npm install
+npx expo start
+```
+
+### 環境変数
+
+| 変数名 | 説明 | 例 |
+|--------|------|----|
+| `EXPO_PUBLIC_API_URL` | バックエンドサーバーのURL | `http://192.168.1.56:3000` |
+
+---
+
+## バックエンド (server/)
+
+**技術:** Node.js / TypeScript / Express / PostgreSQL / node-cron
+
+### 動作
+
+- 起動時と15分ごとにAWS RSSフィードを取得
+- 新着アナウンスをDBに保存
+- 登録済みデバイスにExpo経由でプッシュ通知を送信
+
+### APIエンドポイント
+
+| メソッド | パス | 説明 |
+|----------|------|------|
+| `GET` | `/announcements` | アナウンス一覧。`?service=Lambda` でフィルタ、`?limit=50` で件数指定 |
+| `GET` | `/services` | DBに存在するAWSサービス名の一覧 |
+| `POST` | `/devices` | デバイストークンの登録・購読サービスの更新 |
+| `POST` | `/fetch` | RSS取得を手動で実行（要認証） |
+
+#### POST /devices リクエスト例
+
+```json
+{
+  "token": "ExponentPushToken[xxxxxx]",
+  "subscribedServices": ["Lambda", "S3", "Bedrock"]
+}
+```
+
+#### POST /fetch 認証
+
+`x-internal-secret` ヘッダーに `INTERNAL_SECRET` 環境変数の値を指定します。
+
+```bash
+curl -X POST http://localhost:3000/fetch \
+  -H "x-internal-secret: your_secret_here"
+```
+
+### 検出対応AWSサービス
+
+Lambda, EC2, S3, RDS, DynamoDB, CloudFront, ECS, EKS, Bedrock, SageMaker, CloudWatch, IAM, VPC, Route 53, SNS, SQS, API Gateway, Amplify, CodePipeline, CodeBuild
+
+### セットアップ（ローカル開発）
+
+```bash
+cd server
+cp .env.example .env
+# .env を編集
+
+npm install
+npm run dev
+```
+
+### 環境変数
+
+| 変数名 | 説明 |
+|--------|------|
+| `DATABASE_URL` | PostgreSQL接続文字列 |
+| `PORT` | サーバーポート（デフォルト: 3000） |
+| `NODE_ENV` | 実行環境（development / production） |
+| `INTERNAL_SECRET` | `/fetch` エンドポイントの認証キー |
+| `DB_SSL` | `true` にするとPostgreSQLのSSL接続を有効化（外部DBサービス利用時） |
+
+### テスト
+
+```bash
+cd server
+npm test
+```
+
+| テストファイル | 内容 |
+|----------------|------|
+| `extractServices.test.ts` | AWSサービス名の抽出ロジック |
+| `rss.test.ts` | AWS RSSフィードへの実HTTPリクエスト |
+| `api.test.ts` | 全APIエンドポイント（インメモリDBを使用） |
+
+---
+
+## デプロイ
+
+Docker ComposeでバックエンドとDBをまとめて起動します。
+
+### 初回セットアップ
+
+```bash
+git clone git@github.com:ShoIwase/aws-news-notifier.git
+cd aws-news-notifier
+
+cp .env.example .env
+# .env を編集（DB_PASSWORD と INTERNAL_SECRET を設定）
+
+docker compose up -d
+```
+
+### 更新
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+### 状態確認
+
+```bash
+docker compose ps           # コンテナの状態
+docker compose logs -f server  # サーバーのログ
+```
+
+### .env の設定値
+
+```env
+DB_PASSWORD=（任意の強力なパスワード）
+INTERNAL_SECRET=（任意のランダムな文字列、openssl rand -hex 32 で生成）
+```

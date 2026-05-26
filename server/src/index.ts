@@ -40,10 +40,10 @@ app.get('/announcements', async (req, res) => {
 
 // 利用可能なサービス一覧
 app.get('/services', async (_req, res) => {
-  const { rows } = await pool.query(
-    'SELECT DISTINCT unnest(services) as service FROM announcements ORDER BY service'
-  );
-  res.json(rows.map(r => r.service));
+  const { rows } = await pool.query('SELECT services FROM announcements');
+  const all = rows.flatMap(r => r.services as string[]);
+  const unique = [...new Set(all)].sort();
+  res.json(unique);
 });
 
 // 手動トリガー（開発用）

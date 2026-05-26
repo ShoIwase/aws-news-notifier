@@ -11,7 +11,7 @@ const AWS_SERVICES = [
   'SQS', 'API Gateway', 'Amplify', 'CodePipeline', 'CodeBuild',
 ];
 
-function extractServices(title: string, summary: string): string[] {
+export function extractServices(title: string, summary: string): string[] {
   const text = `${title} ${summary}`;
   return AWS_SERVICES.filter(svc =>
     text.toLowerCase().includes(svc.toLowerCase())

@@ -20,6 +20,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "419249ff-4645-4219-994b-9ae4d1a296de"
+      }
+    },
+    "owner": "shoiwase"
   }
 }

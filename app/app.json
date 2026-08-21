@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "app",
-    "slug": "app",
+    "name": "AWS News Notifier",
+    "slug": "aws-news-notifier",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,6 +10,8 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.shoiwase.awsnews",
+      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -21,11 +23,11 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "owner": "shoiwase",
     "extra": {
       "eas": {
-        "projectId": "419249ff-4645-4219-994b-9ae4d1a296de"
+        "projectId": "b7cc1361-b485-464a-9c53-17186299ebb5"
       }
-    },
-    "owner": "shoiwase"
+    }
   }
 }

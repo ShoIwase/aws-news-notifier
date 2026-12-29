@@ -4,7 +4,7 @@ AWSとAIの新着記事を集めて、1日3回Discordに通知するサーバー
 
 ## 概要
 
-AWS公式、OpenAI、Google DeepMind、Publickey、ITmedia AI+、DevelopersIO、ZennなどのRSSフィードを定期的に取得し、朝8時・昼12時・夜19時（日本時間）に新着をまとめてDiscordのWebhookに送ります。英語の記事には日本語の見出しと要約を付けます。取得元の一覧は`server/src/feeds.ts`にあります。
+AWS公式、OpenAI、Google DeepMind、Publickey、ITmedia AI+、DevelopersIO、IIJ、ZennなどのRSSフィードを定期的に取得し、朝8時・昼12時・夜19時（日本時間）に新着をまとめてDiscordのWebhookに送ります。英語の記事には日本語の見出しと要約を付けます。取得元の一覧は`server/src/feeds.ts`にあります。
 
 ```
 各サイトのRSSフィード

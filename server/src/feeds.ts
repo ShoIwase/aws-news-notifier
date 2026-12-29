@@ -21,6 +21,9 @@ export const FEEDS: Feed[] = [
   { id: 'publickey', name: 'Publickey', url: 'https://www.publickey1.jp/atom.xml', lang: 'ja' },
   { id: 'itmedia-ai', name: 'ITmedia AI+', url: 'https://rss.itmedia.co.jp/rss/2.0/aiplus.xml', lang: 'ja' },
   { id: 'developersio', name: 'DevelopersIO', url: 'https://dev.classmethod.jp/feed/', lang: 'ja' },
+  { id: 'iij-engineers', name: 'IIJ Engineers Blog', url: 'https://eng-blog.iij.ad.jp/feed', lang: 'ja' },
+  { id: 'iij-sect', name: 'IIJ Security Diary', url: 'https://sect.iij.ad.jp/index.xml', lang: 'ja' },
+  { id: 'iij-wizsafe', name: 'wizSafe（IIJ）', url: 'https://wizsafe.iij.ad.jp/feed/', lang: 'ja' },
   { id: 'zenn-aws', name: 'Zenn（AWS）', url: 'https://zenn.dev/topics/aws/feed', lang: 'ja' },
   { id: 'zenn-ai', name: 'Zenn（AI）', url: 'https://zenn.dev/topics/ai/feed', lang: 'ja' },
 ];

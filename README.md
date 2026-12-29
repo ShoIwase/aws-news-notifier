@@ -1,17 +1,17 @@
-# AWS新機能通知アプリ
+# AWS新機能通知
 
-AWSの新機能アナウンスをプッシュ通知で受け取るスマートフォンアプリです。
+AWSの新機能アナウンスをDiscordに通知するサーバーです。一覧を見るためのスマートフォンアプリ（任意）も付いています。
 
 ## 概要
 
-AWSの公式RSSフィードを定期的に監視し、新しいアナウンスが追加されたらスマートフォンに通知します。興味のあるサービス（Lambda、S3、Bedrockなど）だけを絞り込んで通知を受けることもできます。
+AWSの公式RSSフィードを定期的に監視し、新しいアナウンスが追加されたらDiscordのWebhookに全件を送ります。
 
 ```
 AWS公式RSSフィード
       ↓ 15分ごとに自動取得
 バックエンドサーバー（自宅サーバー）
       ↓ 新着を検知したら
-スマートフォン（iOS / Android）
+Discord
 ```
 
 ---
@@ -20,7 +20,7 @@ AWS公式RSSフィード
 
 ```
 .
-├── app/       # スマートフォンアプリ（Expo / React Native）
+├── app/       # スマートフォンアプリ（任意、Expo / React Native）
 ├── server/    # バックエンドサーバー（Node.js）
 └── docker-compose.yml
 ```
@@ -28,6 +28,8 @@ AWS公式RSSフィード
 ---
 
 ## アプリ (app/)
+
+Discordで受け取るだけなら不要です。プッシュ通知は実機での動作を確認していません。
 
 **技術:** Expo SDK 56 / React Native / TypeScript
 
@@ -65,7 +67,9 @@ npx expo start
 
 - 起動時と15分ごとにAWS RSSフィードを取得
 - 新着アナウンスをDBに保存
-- 登録済みデバイスにExpo経由でプッシュ通知を送信
+- 未送信のアナウンスをDiscordに送信。失敗した分は次の回に送り直す（3日以内のものに限る）
+- 初回起動時に取り込んだ分は通知しない
+- アプリから登録されたデバイスがあれば、Expo経由でプッシュ通知も送信
 
 ### APIエンドポイント
 
@@ -117,6 +121,7 @@ npm run dev
 | `PORT` | サーバーポート（デフォルト: 3000） |
 | `NODE_ENV` | 実行環境（development / production） |
 | `INTERNAL_SECRET` | `/fetch` エンドポイントの認証キー |
+| `DISCORD_WEBHOOK_URL` | 通知先のDiscord Webhook URL。空なら通知しない |
 | `DB_SSL` | `true` にするとPostgreSQLのSSL接続を有効化（外部DBサービス利用時） |
 
 ### テスト
@@ -128,6 +133,7 @@ npm test
 
 | テストファイル | 内容 |
 |----------------|------|
+| `discord.test.ts` | Discord通知（再送・重複防止・分割） |
 | `extractServices.test.ts` | AWSサービス名の抽出ロジック |
 | `rss.test.ts` | AWS RSSフィードへの実HTTPリクエスト |
 | `api.test.ts` | 全APIエンドポイント（インメモリDBを使用） |
@@ -145,7 +151,7 @@ git clone git@github.com:ShoIwase/aws-news-notifier.git
 cd aws-news-notifier
 
 cp .env.example .env
-# .env を編集（DB_PASSWORD と INTERNAL_SECRET を設定）
+# .env を編集（DB_PASSWORD、INTERNAL_SECRET、DISCORD_WEBHOOK_URL を設定）
 
 docker compose up -d
 ```
@@ -169,4 +175,5 @@ docker compose logs -f server  # サーバーのログ
 ```env
 DB_PASSWORD=（任意の強力なパスワード）
 INTERNAL_SECRET=（任意のランダムな文字列、openssl rand -hex 32 で生成）
+DISCORD_WEBHOOK_URL=（Discordのチャンネル設定 → 連携サービス → ウェブフックで発行したURL）
 ```

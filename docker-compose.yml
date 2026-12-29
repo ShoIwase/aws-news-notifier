@@ -23,6 +23,8 @@ services:
       DATABASE_URL: postgresql://awsnews:${DB_PASSWORD}@db:5432/awsnews
       NODE_ENV: production
       PORT: 3000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
     depends_on:
       db:
         condition: service_healthy

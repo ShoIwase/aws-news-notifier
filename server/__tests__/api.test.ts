@@ -1,6 +1,5 @@
 import { newDb } from 'pg-mem';
 import request from 'supertest';
-import express from 'express';
 import { Pool } from 'pg';
 
 // pg-memのPoolで本物のpgを差し替える
@@ -11,64 +10,15 @@ jest.mock('pg', () => ({
   Pool: jest.fn().mockImplementation(() => new (MockPool as unknown as typeof Pool)()),
 }));
 
+jest.mock('../src/rss', () => ({ fetchAndStoreAnnouncements: jest.fn() }));
+
 // モック後にインポート
 import { initDb, pool } from '../src/db';
-
-async function buildApp() {
-  const app = express();
-  app.use(express.json());
-
-  app.post('/devices', async (req, res) => {
-    const { token, subscribedServices = [] } = req.body;
-    if (!token) return res.status(400).json({ error: 'token required' });
-    await pool.query(
-      `INSERT INTO device_tokens (token, subscribed_services)
-       VALUES ($1, $2)
-       ON CONFLICT (token) DO UPDATE SET subscribed_services = $2`,
-      [token, subscribedServices]
-    );
-    res.json({ ok: true });
-  });
-
-  app.get('/announcements', async (req, res) => {
-    const limit = parseInt(req.query.limit as string) || 50;
-    const service = req.query.service as string | undefined;
-    const { rows } = service
-      ? await pool.query(
-          'SELECT * FROM announcements WHERE $1 = ANY(services) ORDER BY published_at DESC LIMIT $2',
-          [service, limit]
-        )
-      : await pool.query(
-          'SELECT * FROM announcements ORDER BY published_at DESC LIMIT $1',
-          [limit]
-        );
-    res.json(rows);
-  });
-
-  app.get('/services', async (_req, res) => {
-    const { rows } = await pool.query('SELECT services FROM announcements');
-    const all = rows.flatMap((r: { services: string[] }) => r.services);
-    const unique = [...new Set(all)].sort();
-    res.json(unique);
-  });
-
-  app.post('/fetch', async (req, res) => {
-    const secret = req.headers['x-internal-secret'];
-    if (!process.env.INTERNAL_SECRET || secret !== process.env.INTERNAL_SECRET) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-    res.json({ ok: true });
-  });
-
-  return app;
-}
+import { app } from '../src/app';
 
 describe('API エンドポイント', () => {
-  let app: express.Express;
-
   beforeAll(async () => {
     await initDb();
-    app = await buildApp();
   });
 
   afterAll(async () => {

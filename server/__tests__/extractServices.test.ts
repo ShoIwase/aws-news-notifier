@@ -50,4 +50,12 @@ describe('extractServices', () => {
     );
     expect(result).toContain('Bedrock');
   });
+
+  it('別の単語の一部には反応しない', () => {
+    expect(extractServices('New specs, records and dashboards', '')).toEqual([]);
+  });
+
+  it('複数形や記号つきでも検出する', () => {
+    expect(extractServices('Shared VPCs, Lambda@Edge (EKS)', '')).toEqual(['Lambda', 'EKS', 'VPC']);
+  });
 });

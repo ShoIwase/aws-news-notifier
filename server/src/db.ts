@@ -24,5 +24,12 @@ export async function initDb() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
   `);
+
+  // Discordへ送信済みかどうか。列を足した時点の既存行は送信済みとして扱い（DEFAULT NOW()）、
+  // その後に入る行は未送信（NULL）から始める。
+  await pool.query(
+    'ALTER TABLE announcements ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ DEFAULT NOW()'
+  );
+  await pool.query('ALTER TABLE announcements ALTER COLUMN notified_at DROP DEFAULT');
   console.log('DB initialized');
 }

@@ -1,10 +1,13 @@
-import Parser from 'rss-parser';
+import type Parser from 'rss-parser';
 import { pool } from './db';
-import { notifyDiscord } from './discord';
+import { AWS_WHATS_NEW, FEEDS, Feed, fetchFeed } from './feeds';
 import { sendPushNotifications } from './notifications';
 
-const parser = new Parser();
-const AWS_RSS_URL = 'https://aws.amazon.com/new/feed/';
+// 過去の全記事を返すフィードもあるので、新しいほうからこの件数だけ見る
+const MAX_ITEMS = 100;
+const MAX_SUMMARY = 3000;
+// これより古い記事がフィードに現れても、新着として通知しない
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const AWS_SERVICES = [
   'Lambda', 'EC2', 'S3', 'RDS', 'DynamoDB', 'CloudFront', 'ECS', 'EKS',
@@ -25,51 +28,66 @@ export function extractServices(title: string, summary: string): string[] {
 
 let running: Promise<void> | null = null;
 
-// 定期実行と手動実行が重なっても二重に通知しないよう、実行中なら同じ処理を待つ
+// 定期実行と手動実行が重なっても二重に保存しないよう、実行中なら同じ処理を待つ
 export function fetchAndStoreAnnouncements(): Promise<void> {
   running ??= run().finally(() => { running = null; });
   return running;
 }
 
+// 1つの取得元が失敗しても、ほかの取得元は続ける
 async function run() {
-  try {
-    await storeNewAnnouncements();
-  } finally {
-    // RSSの取得に失敗した回でも、前回送れなかった分は送り直す
-    await notifyDiscord();
+  console.log('Fetching feeds...');
+  const results = await Promise.allSettled(FEEDS.map(feed => fetchFeed(feed)));
+  for (const [i, result] of results.entries()) {
+    const feed = FEEDS[i];
+    try {
+      if (result.status === 'rejected') throw result.reason;
+      await storeNewItems(feed, result.value);
+    } catch (err) {
+      console.error(`Fetch failed: ${feed.id}:`, err);
+    }
   }
 }
 
-async function storeNewAnnouncements() {
-  console.log('Fetching AWS RSS feed...');
-  const feed = await parser.parseURL(AWS_RSS_URL);
+async function storeNewItems(feed: Feed, feedItems: Parser.Item[]) {
+  const publishedAt = (item: Parser.Item) => {
+    const date = new Date(item.isoDate ?? item.pubDate ?? '');
+    return Number.isNaN(date.getTime()) ? new Date() : date;
+  };
+  const items = feedItems
+    .map(item => ({ ...item, date: publishedAt(item) }))
+    .sort((a, b) => b.date.getTime() - a.date.getTime())
+    .slice(0, MAX_ITEMS);
+
+  // 取得元を足した直後は全件が新着になるため、保存だけして通知しない
+  const existing = await pool.query('SELECT id FROM announcements WHERE source = $1 LIMIT 1', [feed.id]);
+  const isFirstRun = existing.rows.length === 0;
   const newItems: { title: string; services: string[]; link: string }[] = [];
 
-  // 初回起動ではフィード全件が新着になるため、保存だけして通知しない
-  const existing = await pool.query('SELECT id FROM announcements LIMIT 1');
-  const isFirstRun = existing.rows.length === 0;
-
-  for (const item of feed.items) {
+  for (const item of items) {
+    // Atomの id は guid に入らないので link を使う
     const id = item.guid || item.link || '';
     if (!id || !item.title || !item.link) continue;
 
     const exists = await pool.query('SELECT id FROM announcements WHERE id = $1', [id]);
     if (exists.rows.length > 0) continue;
 
-    const services = extractServices(item.title, item.contentSnippet || '');
+    const summary = (item.contentSnippet || '').slice(0, MAX_SUMMARY);
+    const services = extractServices(item.title, summary);
+    const skipNotify = isFirstRun || Date.now() - item.date.getTime() > MAX_AGE_MS;
     await pool.query(
-      `INSERT INTO announcements (id, title, summary, link, published_at, services, notified_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, item.title, item.contentSnippet || '', item.link,
-       item.pubDate ? new Date(item.pubDate) : new Date(), services,
-       isFirstRun ? new Date() : null]
+      `INSERT INTO announcements (id, source, title, summary, link, published_at, services, notified_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, feed.id, item.title.trim(), summary, item.link, item.date, services, skipNotify ? new Date() : null]
     );
 
+    if (skipNotify) continue;
     newItems.push({ title: item.title, services, link: item.link });
-    console.log(`New: ${item.title}`);
+    console.log(`New [${feed.id}]: ${item.title}`);
   }
 
-  if (newItems.length > 0 && !isFirstRun) {
+  // アプリのプッシュ通知はAWSの新機能だけを対象にする
+  if (feed.id === AWS_WHATS_NEW && newItems.length > 0) {
     try {
       await sendPushNotifications(newItems);
     } catch (err) {

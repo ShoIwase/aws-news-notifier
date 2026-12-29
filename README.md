@@ -1,16 +1,16 @@
-# AWS新機能通知
+# AWS・AIニュース通知
 
-AWSの新機能アナウンスをDiscordに通知するサーバーです。一覧を見るためのスマートフォンアプリ（任意）も付いています。
+AWSとAIの新着記事を集めて、1日3回Discordに通知するサーバーです。一覧を見るためのスマートフォンアプリ（任意）も付いています。
 
 ## 概要
 
-AWSの公式RSSフィードを定期的に監視し、新しいアナウンスが追加されたらDiscordのWebhookに全件を送ります。
+AWS公式、OpenAI、Google DeepMind、Publickey、ITmedia AI+、DevelopersIO、ZennなどのRSSフィードを定期的に取得し、朝8時・昼12時・夜19時（日本時間）に新着をまとめてDiscordのWebhookに送ります。英語の記事には日本語の見出しと要約を付けます。取得元の一覧は`server/src/feeds.ts`にあります。
 
 ```
-AWS公式RSSフィード
-      ↓ 15分ごとに自動取得
+各サイトのRSSフィード
+      ↓ 30分ごとに自動取得
 バックエンドサーバー（自宅サーバー）
-      ↓ 新着を検知したら
+      ↓ 1日3回、新着をまとめて
 Discord
 ```
 
@@ -65,12 +65,11 @@ npx expo start
 
 ### 動作
 
-- 起動時と15分ごとにAWS RSSフィードを取得
-- 新着アナウンスをDBに保存
-- Amazon Bedrock（Claude）で日本語の見出しと要約を作成（任意）。失敗した記事は英語のまま送る
-- 未送信のアナウンスをDiscordに送信。失敗した分は次の回に送り直す（3日以内のものに限る）
-- 初回起動時に取り込んだ分は通知しない
-- アプリから登録されたデバイスがあれば、Expo経由でプッシュ通知も送信
+- 起動時と30分ごとに全フィードを取得し、新着記事をDBに保存
+- 1日3回、未送信の記事を取得元ごとにまとめてDiscordに送信。失敗した分は30分後に送り直す（3日以内のものに限る）
+- 英語の記事はAmazon Bedrock（Claude）で日本語の見出しと要約を作成（任意）。失敗した記事は英語のまま送る
+- 取得元を追加した直後に取り込んだ分は通知しない
+- アプリから登録されたデバイスがあれば、AWSの新機能だけExpo経由でプッシュ通知も送信
 
 ### APIエンドポイント
 
@@ -80,6 +79,7 @@ npx expo start
 | `GET` | `/services` | DBに存在するAWSサービス名の一覧 |
 | `POST` | `/devices` | デバイストークンの登録・購読サービスの更新 |
 | `POST` | `/fetch` | RSS取得を手動で実行（要認証） |
+| `POST` | `/notify` | 未送信の記事をすぐ通知（要認証） |
 
 #### POST /devices リクエスト例
 
@@ -90,7 +90,7 @@ npx expo start
 }
 ```
 
-#### POST /fetch 認証
+#### POST /fetch、POST /notify の認証
 
 `x-internal-secret` ヘッダーに `INTERNAL_SECRET` 環境変数の値を指定します。
 
@@ -123,6 +123,7 @@ npm run dev
 | `NODE_ENV` | 実行環境（development / production） |
 | `INTERNAL_SECRET` | `/fetch` エンドポイントの認証キー |
 | `DISCORD_WEBHOOK_URL` | 通知先のDiscord Webhook URL。空なら通知しない |
+| `NOTIFY_CRON` | 通知する時刻（cron形式、日本時間）。既定は `0 8,12,19 * * *` |
 | `BEDROCK_MODEL_ID` | 日本語の要約に使うモデル（例: `jp.anthropic.claude-haiku-4-5-20251001-v1:0`）。空なら要約しない |
 | `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Bedrockの呼び出しに使う。必要な権限は `bedrock:InvokeModel` のみ |
 | `DB_SSL` | `true` にするとPostgreSQLのSSL接続を有効化（外部DBサービス利用時） |
@@ -136,10 +137,10 @@ npm test
 
 | テストファイル | 内容 |
 |----------------|------|
-| `discord.test.ts` | Discord通知（再送・重複防止・分割） |
+| `discord.test.ts` | 新着の保存とDiscord通知（再送・重複防止・分割） |
 | `summarize.test.ts` | 日本語の要約の整形 |
 | `extractServices.test.ts` | AWSサービス名の抽出ロジック |
-| `rss.test.ts` | AWS RSSフィードへの実HTTPリクエスト |
+| `rss.test.ts` | 全RSSフィードへの実HTTPリクエスト |
 | `api.test.ts` | 全APIエンドポイント（インメモリDBを使用） |
 
 ---

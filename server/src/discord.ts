@@ -1,56 +1,91 @@
 import { pool } from './db';
+import { FEEDS } from './feeds';
 import { summarizeInJapanese } from './summarize';
 
-// Discordの上限（1通に埋め込み10件、合計6000文字）に収まるように区切る
-const EMBEDS_PER_MESSAGE = 10;
-const TITLE_MAX = 250;
+// Discordの上限は、埋め込み1件の本文が4096文字、1通の合計が6000文字、1通に埋め込み10件
+const DESCRIPTION_MAX = 4000;
+const MESSAGE_MAX = 5500;
+const EMBEDS_MAX = 10;
+const TITLE_MAX = 120;
 const SUMMARY_MAX = 200;
-const SUMMARY_JA_MAX = 300;
-const ORIGINAL_TITLE_MAX = 120;
-const TITLE_JA_MAX = 70;
-const FOOTER_MAX = 100;
-// Webhookを長く止めていた後に、古い記事がまとめて届くのを防ぐ
+const SUMMARIZE_CONCURRENCY = 10;
+// 長く止まっていた後に、古い記事がまとめて届くのを防ぐ
 const MAX_AGE_DAYS = 3;
 
-type PendingRow = {
+export type PendingRow = {
   id: string;
+  source: string;
   title: string;
   summary: string | null;
   link: string;
-  published_at: Date;
-  services: string[];
   title_ja: string | null;
   summary_ja: string | null;
 };
+
+type Embed = { title: string; description: string; color: number };
+export type Message = { ids: string[]; embeds: Embed[] };
 
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-export function buildEmbed(row: PendingRow) {
-  const text = row.title_ja && row.summary_ja
-    ? {
-        title: truncate(row.title_ja, TITLE_JA_MAX),
-        // 「-# 」はDiscordの小さい文字。訳が怪しいときに見比べられるよう原題を添える
-        description: `${truncate(row.summary_ja, SUMMARY_JA_MAX)}\n-# ${truncate(row.title, ORIGINAL_TITLE_MAX)}`,
-      }
-    : {
-        title: truncate(row.title, TITLE_MAX),
-        description: truncate((row.summary ?? '').replace(/\s+/g, ' ').trim(), SUMMARY_MAX),
-      };
-
-  return {
-    ...text,
-    url: row.link,
-    color: 0xff9900,
-    timestamp: new Date(row.published_at).toISOString(),
-    ...(row.services.length > 0 && { footer: { text: truncate(row.services.join(' / '), FOOTER_MAX) } }),
-  };
+// 記事の文字がDiscordの書式やリンクの区切りとして解釈されないようにする
+function escapeText(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\[/g, '［')
+    .replace(/\]/g, '］')
+    .replace(/[\\*_`~|<>]/g, '\\$&');
 }
 
-// 日本語の要約を付ける。DBに保存し、再送のときに作り直さない。
+function formatItem(row: PendingRow): string {
+  const title = escapeText(truncate(row.title_ja ?? row.title, TITLE_MAX));
+  const url = row.link.trim().replace(/\(/g, '%28').replace(/\)/g, '%29');
+  const summary = row.summary_ja ? `\n${escapeText(truncate(row.summary_ja, SUMMARY_MAX))}` : '';
+  return `**[${title}](${url})**${summary}`;
+}
+
+// 取得元ごとにまとめ、上限を超えるところで次の埋め込みや次の投稿に分ける
+export function buildMessages(rows: PendingRow[]): Message[] {
+  const messages: Message[] = [];
+  let message: Message = { ids: [], embeds: [] };
+  let size = 0;
+
+  for (const feed of FEEDS) {
+    let embed: Embed | null = null;
+    for (const row of rows.filter(r => r.source === feed.id)) {
+      const text = formatItem(row);
+      const needed: number = text.length + 2 + (embed ? 0 : feed.name.length);
+      const embedFull = embed !== null && embed.description.length + text.length + 2 > DESCRIPTION_MAX;
+      const embedsFull = (embed === null || embedFull) && message.embeds.length >= EMBEDS_MAX;
+
+      if (message.ids.length > 0 && (size + needed > MESSAGE_MAX || embedsFull)) {
+        messages.push(message);
+        message = { ids: [], embeds: [] };
+        size = 0;
+        embed = null;
+      } else if (embedFull) {
+        embed = null;
+      }
+      if (!embed) {
+        embed = { title: feed.name, description: '', color: 0xff9900 };
+        message.embeds.push(embed);
+        size += feed.name.length;
+      }
+      embed.description += (embed.description ? '\n\n' : '') + text;
+      size += text.length + 2;
+      message.ids.push(row.id);
+    }
+  }
+  if (message.ids.length > 0) messages.push(message);
+  return messages;
+}
+
+// 英語の記事に日本語の要約を付ける。DBに保存し、再送のときに作り直さない。
 async function addJapanese(row: PendingRow): Promise<PendingRow> {
-  if (row.title_ja && row.summary_ja) return row;
+  const lang = FEEDS.find(f => f.id === row.source)?.lang;
+  if (lang !== 'en' || row.title_ja) return row;
   const ja = await summarizeInJapanese(row.title, row.summary ?? '');
   if (!ja) return row;
   await pool.query('UPDATE announcements SET title_ja = $1, summary_ja = $2 WHERE id = $3', [
@@ -59,44 +94,57 @@ async function addJapanese(row: PendingRow): Promise<PendingRow> {
   return { ...row, title_ja: ja.title, summary_ja: ja.summary };
 }
 
-// 未送信のアナウンスを古い順に送る。失敗した分は未送信のまま残り、次の回で送り直す。
-export async function notifyDiscord(): Promise<void> {
+async function post(webhookUrl: string, body: object): Promise<boolean> {
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'AWS・AIニュース', allowed_mentions: { parse: [] }, ...body }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (res.ok) return true;
+    console.error(`Discord notification failed: ${res.status} ${await res.text()}`);
+  } catch (err) {
+    console.error('Discord notification failed:', err);
+  }
+  return false;
+}
+
+let running: Promise<boolean> | null = null;
+
+// 未送信の記事をまとめて送る。すべて送れたら true。失敗した分は未送信のまま残る。
+export function sendDigest(): Promise<boolean> {
+  running ??= run().finally(() => { running = null; });
+  return running;
+}
+
+async function run(): Promise<boolean> {
   const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
-  if (!webhookUrl) return;
+  if (!webhookUrl) return true;
 
   const since = new Date(Date.now() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
   const { rows } = await pool.query<PendingRow>(
-    `SELECT id, title, summary, link, published_at, services, title_ja, summary_ja FROM announcements
+    `SELECT id, source, title, summary, link, title_ja, summary_ja FROM announcements
      WHERE notified_at IS NULL AND created_at > $1
      ORDER BY published_at`,
     [since]
   );
 
-  for (let i = 0; i < rows.length; i += EMBEDS_PER_MESSAGE) {
-    const chunk = await Promise.all(rows.slice(i, i + EMBEDS_PER_MESSAGE).map(addJapanese));
-    try {
-      const res = await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: 'AWS 新機能',
-          embeds: chunk.map(buildEmbed),
-          allowed_mentions: { parse: [] },
-        }),
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!res.ok) {
-        console.error(`Discord notification failed: ${res.status} ${await res.text()}`);
-        return;
-      }
-    } catch (err) {
-      console.error('Discord notification failed:', err);
-      return;
-    }
-
-    for (const row of chunk) {
-      await pool.query('UPDATE announcements SET notified_at = NOW() WHERE id = $1', [row.id]);
-    }
-    console.log(`Discord: sent ${chunk.length}`);
+  const items: PendingRow[] = [];
+  for (let i = 0; i < rows.length; i += SUMMARIZE_CONCURRENCY) {
+    items.push(...await Promise.all(rows.slice(i, i + SUMMARIZE_CONCURRENCY).map(addJapanese)));
   }
+
+  const messages = buildMessages(items);
+  for (const [i, { ids, embeds }] of messages.entries()) {
+    // 続けて投稿してDiscordの回数制限にかからないよう、間を空ける
+    if (i > 0) await new Promise(resolve => setTimeout(resolve, 1000));
+    const content = i === 0 ? `**新着 ${items.length}件**` : undefined;
+    if (!await post(webhookUrl, { content, embeds })) return false;
+    for (const id of ids) {
+      await pool.query('UPDATE announcements SET notified_at = NOW() WHERE id = $1', [id]);
+    }
+    console.log(`Discord: sent ${ids.length}`);
+  }
+  return true;
 }

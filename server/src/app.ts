@@ -1,5 +1,6 @@
-import express from 'express';
+import express, { RequestHandler } from 'express';
 import { pool } from './db';
+import { sendDigest } from './discord';
 import { fetchAndStoreAnnouncements } from './rss';
 
 export const app = express();
@@ -46,11 +47,21 @@ app.get('/services', async (_req, res) => {
 });
 
 // 手動トリガー（内部専用）
-app.post('/fetch', async (req, res) => {
+const requireSecret: RequestHandler = (req, res, next) => {
   const secret = req.headers['x-internal-secret'];
   if (!process.env.INTERNAL_SECRET || secret !== process.env.INTERNAL_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
   }
+  next();
+};
+
+app.post('/fetch', requireSecret, async (_req, res) => {
   await fetchAndStoreAnnouncements();
   res.json({ ok: true });
+});
+
+app.post('/notify', requireSecret, async (_req, res) => {
+  const ok = await sendDigest();
+  res.status(ok ? 200 : 502).json({ ok });
 });

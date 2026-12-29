@@ -35,5 +35,10 @@ export async function initDb() {
   // 日本語の見出しと要約（要約していない記事は NULL）
   await pool.query('ALTER TABLE announcements ADD COLUMN IF NOT EXISTS title_ja TEXT');
   await pool.query('ALTER TABLE announcements ADD COLUMN IF NOT EXISTS summary_ja TEXT');
+
+  // 取得元（feeds.ts の id）。複数の取得元に対応する前の行はすべてAWSの新機能
+  await pool.query(
+    "ALTER TABLE announcements ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'aws-whats-new'"
+  );
   console.log('DB initialized');
 }

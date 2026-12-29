@@ -10,6 +10,7 @@ jest.mock('pg', () => ({
   Pool: jest.fn().mockImplementation(() => new (MockPool as unknown as typeof Pool)()),
 }));
 
+jest.mock('../src/discord', () => ({ sendDigest: jest.fn().mockResolvedValue(true) }));
 jest.mock('../src/rss', () => ({ fetchAndStoreAnnouncements: jest.fn() }));
 
 // モック後にインポート
@@ -89,7 +90,7 @@ describe('API エンドポイント', () => {
     });
   });
 
-  describe('POST /fetch 認証', () => {
+  describe.each(['/fetch', '/notify'])('POST %s 認証', (path) => {
     const originalSecret = process.env.INTERNAL_SECRET;
 
     beforeEach(() => {
@@ -102,19 +103,19 @@ describe('API エンドポイント', () => {
 
     it('正しいsecretなら200を返す', async () => {
       const res = await request(app)
-        .post('/fetch')
+        .post(path)
         .set('x-internal-secret', 'test-secret-123');
       expect(res.status).toBe(200);
     });
 
     it('secretなしは401を返す', async () => {
-      const res = await request(app).post('/fetch');
+      const res = await request(app).post(path);
       expect(res.status).toBe(401);
     });
 
     it('間違ったsecretは401を返す', async () => {
       const res = await request(app)
-        .post('/fetch')
+        .post(path)
         .set('x-internal-secret', 'wrong-secret');
       expect(res.status).toBe(401);
     });

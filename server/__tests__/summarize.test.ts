@@ -9,6 +9,10 @@ describe('日本語の要約', () => {
     expect(() => parseSummary('見出しだけ')).toThrow();
   });
 
+  it('本文のない記事は見出しだけでよい', () => {
+    expect(parseSummary('見出しだけ', false)).toEqual({ title: '見出しだけ', summary: '' });
+  });
+
   it('モデルの指定がなければ要約しない', async () => {
     delete process.env.BEDROCK_MODEL_ID;
     expect(await summarizeInJapanese('title', 'body')).toBeNull();

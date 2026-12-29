@@ -123,12 +123,14 @@ async function run(): Promise<boolean> {
   if (!webhookUrl) return true;
 
   const since = new Date(Date.now() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
-  const { rows } = await pool.query<PendingRow>(
+  const { rows: pending } = await pool.query<PendingRow>(
     `SELECT id, source, title, summary, link, title_ja, summary_ja FROM announcements
      WHERE notified_at IS NULL AND created_at > $1
      ORDER BY published_at`,
     [since]
   );
+  // 取得元から外したサイトの未送信分は送らない
+  const rows = pending.filter(row => FEEDS.some(feed => feed.id === row.source));
 
   const items: PendingRow[] = [];
   for (let i = 0; i < rows.length; i += SUMMARIZE_CONCURRENCY) {

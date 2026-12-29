@@ -30,7 +30,7 @@ const item = (key: string, ageDays = 0) => ({
   contentSnippet: 'body',
   isoDate: new Date(Date.now() - ageDays * 86_400_000).toISOString(),
 });
-const EN = FEEDS[0];
+const EN = FEEDS.find(f => f.lang === 'en')!;
 const JA = FEEDS.find(f => f.lang === 'ja')!;
 
 describe('Discord通知', () => {
@@ -96,6 +96,15 @@ describe('Discord通知', () => {
     expect(body.embeds.map((e: { title: string }) => e.title)).toEqual([EN.name, JA.name]);
     expect(body.embeds[0].description).toBe('**[日本語の見出し](https://example.com/en2)**\n要約です。');
     expect(body.embeds[1].description).toBe('**[title ja2](https://example.com/ja2)**');
+  });
+
+  it('取得元から外したサイトの未送信分は送らない', async () => {
+    await pool.query(
+      `INSERT INTO announcements (id, source, title, link, published_at, services)
+       VALUES ('removed', 'removed-feed', 't', 'https://example.com', NOW(), '{}')`
+    );
+    expect(await sendDigest()).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('送信済みは再送しない', async () => {

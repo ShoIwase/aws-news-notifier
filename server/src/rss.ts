@@ -1,6 +1,6 @@
 import type Parser from 'rss-parser';
 import { pool } from './db';
-import { AWS_WHATS_NEW, FEEDS, Feed, fetchFeed } from './feeds';
+import { FEEDS, Feed, fetchFeed } from './feeds';
 import { sendPushNotifications } from './notifications';
 
 // 過去の全記事を返すフィードもあるので、新しいほうからこの件数だけ見る
@@ -86,8 +86,7 @@ async function storeNewItems(feed: Feed, feedItems: Parser.Item[]) {
     console.log(`New [${feed.id}]: ${item.title}`);
   }
 
-  // アプリのプッシュ通知はAWSの新機能だけを対象にする
-  if (feed.id === AWS_WHATS_NEW && newItems.length > 0) {
+  if (newItems.length > 0) {
     try {
       await sendPushNotifications(newItems);
     } catch (err) {

@@ -4,7 +4,7 @@ AWSとAIの新着記事を集めて、1日3回Discordに通知するサーバー
 
 ## 概要
 
-AWS公式、OpenAI、Google DeepMind、Publickey、ITmedia AI+、DevelopersIO、IIJ、ZennなどのRSSフィードを定期的に取得し、朝8時・昼12時・夜19時（日本時間）に新着をまとめてDiscordのWebhookに送ります。英語の記事には日本語の見出しと要約を付けます。取得元の一覧は`server/src/feeds.ts`にあります。
+DevelopersIO、サーバーワークス、IIJなど企業の技術ブログを中心に、PublickeyとAWS News BlogのRSSフィードを定期的に取得し、朝8時・昼12時・夜19時（日本時間）に新着をまとめてDiscordのWebhookに送ります。英語の記事には日本語の見出しと要約を付けます。取得元の一覧は`server/src/feeds.ts`にあります。
 
 ```
 各サイトのRSSフィード
@@ -69,7 +69,7 @@ npx expo start
 - 1日3回、未送信の記事を取得元ごとにまとめてDiscordに送信。失敗した分は30分後に送り直す（3日以内のものに限る）
 - 英語の記事はAmazon Bedrock（Claude）で日本語の見出しと要約を作成（任意）。失敗した記事は英語のまま送る
 - 取得元を追加した直後に取り込んだ分は通知しない
-- アプリから登録されたデバイスがあれば、AWSの新機能だけExpo経由でプッシュ通知も送信
+- アプリから登録されたデバイスがあれば、Expo経由でプッシュ通知も送信
 
 ### APIエンドポイント
 

@@ -24,7 +24,7 @@ export async function sendPushNotifications(
     for (const item of matchingItems) {
       messages.push({
         to: device.token,
-        title: 'AWS 新機能',
+        title: '新着記事',
         body: item.title,
         data: { link: item.link },
       });

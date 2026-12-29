@@ -4,7 +4,7 @@
   "private": true,
   "description": "企業の技術ブログなどの新着をDiscordに通知するサーバー",
   "scripts": {
-    "dev": "ts-node src/index.ts",
+    "dev": "node --env-file=.env -r ts-node/register src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "jest --forceExit"

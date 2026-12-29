@@ -67,6 +67,7 @@ npx expo start
 
 - 起動時と15分ごとにAWS RSSフィードを取得
 - 新着アナウンスをDBに保存
+- Amazon Bedrock（Claude）で日本語の見出しと要約を作成（任意）。失敗した記事は英語のまま送る
 - 未送信のアナウンスをDiscordに送信。失敗した分は次の回に送り直す（3日以内のものに限る）
 - 初回起動時に取り込んだ分は通知しない
 - アプリから登録されたデバイスがあれば、Expo経由でプッシュ通知も送信
@@ -122,6 +123,8 @@ npm run dev
 | `NODE_ENV` | 実行環境（development / production） |
 | `INTERNAL_SECRET` | `/fetch` エンドポイントの認証キー |
 | `DISCORD_WEBHOOK_URL` | 通知先のDiscord Webhook URL。空なら通知しない |
+| `BEDROCK_MODEL_ID` | 日本語の要約に使うモデル（例: `jp.anthropic.claude-haiku-4-5-20251001-v1:0`）。空なら要約しない |
+| `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Bedrockの呼び出しに使う。必要な権限は `bedrock:InvokeModel` のみ |
 | `DB_SSL` | `true` にするとPostgreSQLのSSL接続を有効化（外部DBサービス利用時） |
 
 ### テスト
@@ -134,6 +137,7 @@ npm test
 | テストファイル | 内容 |
 |----------------|------|
 | `discord.test.ts` | Discord通知（再送・重複防止・分割） |
+| `summarize.test.ts` | 日本語の要約の整形 |
 | `extractServices.test.ts` | AWSサービス名の抽出ロジック |
 | `rss.test.ts` | AWS RSSフィードへの実HTTPリクエスト |
 | `api.test.ts` | 全APIエンドポイント（インメモリDBを使用） |

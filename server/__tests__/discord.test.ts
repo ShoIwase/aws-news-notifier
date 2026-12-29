@@ -14,6 +14,9 @@ jest.mock('rss-parser', () => jest.fn().mockImplementation(() => ({
 })));
 jest.mock('../src/notifications', () => ({ sendPushNotifications: jest.fn() }));
 
+const mockSummarize = jest.fn();
+jest.mock('../src/summarize', () => ({ summarizeInJapanese: (...args: unknown[]) => mockSummarize(...args) }));
+
 import { initDb, pool } from '../src/db';
 import { fetchAndStoreAnnouncements } from '../src/rss';
 
@@ -41,6 +44,7 @@ describe('Discord通知', () => {
 
   beforeEach(() => {
     mockFetch.mockReset().mockResolvedValue({ ok: true });
+    mockSummarize.mockReset().mockResolvedValue(null);
   });
 
   afterAll(async () => {
@@ -88,5 +92,18 @@ describe('Discord通知', () => {
     mockParseURL.mockResolvedValue({ items: items(17, 17) });
     await Promise.all([fetchAndStoreAnnouncements(), fetchAndStoreAnnouncements()]);
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('日本語の要約と原題を送り、再送では要約を作り直さない', async () => {
+    jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+    mockParseURL.mockResolvedValue({ items: items(18, 18) });
+    mockSummarize.mockResolvedValue({ title: 'S3の新機能', summary: '便利になりました。' });
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500, text: async () => 'error' });
+    await fetchAndStoreAnnouncements();
+    await fetchAndStoreAnnouncements();
+    expect(mockSummarize).toHaveBeenCalledTimes(1);
+    const [embed] = JSON.parse(mockFetch.mock.calls[1][1].body).embeds;
+    expect(embed.title).toBe('S3の新機能');
+    expect(embed.description).toBe('便利になりました。\n-# Amazon S3 update 18');
   });
 });

@@ -31,5 +31,9 @@ export async function initDb() {
     'ALTER TABLE announcements ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ DEFAULT NOW()'
   );
   await pool.query('ALTER TABLE announcements ALTER COLUMN notified_at DROP DEFAULT');
+
+  // 日本語の見出しと要約（要約していない記事は NULL）
+  await pool.query('ALTER TABLE announcements ADD COLUMN IF NOT EXISTS title_ja TEXT');
+  await pool.query('ALTER TABLE announcements ADD COLUMN IF NOT EXISTS summary_ja TEXT');
   console.log('DB initialized');
 }

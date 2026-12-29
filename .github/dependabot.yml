@@ -1,32 +1,27 @@
 version: 2
 updates:
-  # React Native app
-  - package-ecosystem: npm
-    directory: /app
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      expo:
-        patterns: ["expo", "expo-*", "@expo/*"]
-
-  # Node.js server
+  # 更新は月1回、種類ごとに1つのPRにまとめる
   - package-ecosystem: npm
     directory: /server
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      # ts-jest が TypeScript 7 に対応するまで6系を使う
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
-  # Server Dockerfile
   - package-ecosystem: docker
     directory: /server
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
 
-  # GitHub Actions
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

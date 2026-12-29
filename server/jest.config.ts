@@ -6,7 +6,6 @@ const config: Config = {
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: 'tsconfig.test.json' }],
   },
-  transformIgnorePatterns: ['node_modules/(?!(expo-server-sdk)/)'],
 };
 
 export default config;

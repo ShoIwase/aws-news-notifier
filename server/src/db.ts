@@ -13,14 +13,6 @@ export async function initDb() {
       summary TEXT,
       link TEXT NOT NULL,
       published_at TIMESTAMPTZ NOT NULL,
-      services TEXT[] DEFAULT '{}',
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS device_tokens (
-      id SERIAL PRIMARY KEY,
-      token TEXT UNIQUE NOT NULL,
-      subscribed_services TEXT[] DEFAULT '{}',
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
   `);

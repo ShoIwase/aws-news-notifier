@@ -35,58 +35,14 @@ describe('API エンドポイント', () => {
 
     it('登録済みアナウンスを返す', async () => {
       await pool.query(
-        `INSERT INTO announcements (id, title, summary, link, published_at, services)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        ['test-1', 'Lambda update', 'summary', 'https://example.com', new Date(), ['Lambda']]
+        `INSERT INTO announcements (id, title, summary, link, published_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        ['test-1', 'Lambda update', 'summary', 'https://example.com', new Date()]
       );
       const res = await request(app).get('/announcements');
       expect(res.status).toBe(200);
       expect(res.body).toHaveLength(1);
       expect(res.body[0].title).toBe('Lambda update');
-    });
-
-    it('serviceパラメータでフィルタリングできる', async () => {
-      await pool.query(
-        `INSERT INTO announcements (id, title, summary, link, published_at, services)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        ['test-2', 'S3 update', 'summary', 'https://example.com/2', new Date(), ['S3']]
-      );
-      const res = await request(app).get('/announcements?service=Lambda');
-      expect(res.status).toBe(200);
-      expect(res.body.every((a: { services: string[] }) => a.services.includes('Lambda'))).toBe(true);
-    });
-  });
-
-  describe('GET /services', () => {
-    it('DBに存在するサービス一覧を返す', async () => {
-      const res = await request(app).get('/services');
-      expect(res.status).toBe(200);
-      expect(res.body).toContain('Lambda');
-      expect(res.body).toContain('S3');
-    });
-  });
-
-  describe('POST /devices', () => {
-    it('デバイストークンを登録できる', async () => {
-      const res = await request(app)
-        .post('/devices')
-        .send({ token: 'ExponentPushToken[test-token]', subscribedServices: ['Lambda'] });
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual({ ok: true });
-    });
-
-    it('tokenなしは400を返す', async () => {
-      const res = await request(app).post('/devices').send({});
-      expect(res.status).toBe(400);
-    });
-
-    it('同じtokenで再登録すると上書きされる', async () => {
-      const token = 'ExponentPushToken[dup-token]';
-      await request(app).post('/devices').send({ token, subscribedServices: ['S3'] });
-      await request(app).post('/devices').send({ token, subscribedServices: ['Lambda', 'EC2'] });
-
-      const { rows } = await pool.query('SELECT subscribed_services FROM device_tokens WHERE token = $1', [token]);
-      expect(rows[0].subscribed_services).toEqual(['Lambda', 'EC2']);
     });
   });
 

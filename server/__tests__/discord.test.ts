@@ -13,7 +13,6 @@ jest.mock('../src/feeds', () => ({
   ...jest.requireActual('../src/feeds'),
   fetchFeed: (feed: unknown) => mockFetchFeed(feed),
 }));
-jest.mock('../src/notifications', () => ({ sendPushNotifications: jest.fn() }));
 
 const mockSummarize = jest.fn();
 jest.mock('../src/summarize', () => ({ summarizeInJapanese: (...args: unknown[]) => mockSummarize(...args) }));
@@ -100,8 +99,8 @@ describe('Discord通知', () => {
 
   it('取得元から外したサイトの未送信分は送らない', async () => {
     await pool.query(
-      `INSERT INTO announcements (id, source, title, link, published_at, services)
-       VALUES ('removed', 'removed-feed', 't', 'https://example.com', NOW(), '{}')`
+      `INSERT INTO announcements (id, source, title, link, published_at)
+       VALUES ('removed', 'removed-feed', 't', 'https://example.com', NOW())`
     );
     expect(await sendDigest()).toBe(true);
     expect(mockFetch).not.toHaveBeenCalled();
